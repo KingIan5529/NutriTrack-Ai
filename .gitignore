@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+# NutriTrack Ai - Private data and credentials
+.venv/
+.env/
+*.db
+*.sqlite
+*.sqlite3
+.streamlit/secretes.toml
+data/private/
