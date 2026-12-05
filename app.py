@@ -1,5 +1,55 @@
 import streamlit as st
-from database import init_db, add_meal, get_meals, get_meal, delete_meal, edit_meal
+from database import (
+    init_db,
+    add_meal,
+    get_lifetime_calories,
+    get_meal,
+    delete_meal,
+    edit_meal,
+    get_meal_dates,
+)
+from datetime import date
+from database import get_meals_by_date
+
+
+LIFETIME_CALORIE_GOAL = 1_000_000
+
+
+def lifetime_meter_state(calories):
+    if calories <= 350_000:
+        return "#EF4444", "Early stage (red)"
+    if calories <= 700_000:
+        return "#FACC15", "Midway (yellow)"
+    if calories <= LIFETIME_CALORIE_GOAL:
+        return "#22C55E", "Final stretch (green)"
+    return "#22C55E", "Goal reached (green)"
+
+
+def render_progress_meter(value, goal, color, alt, width="stretch"):
+    st.echarts_chart(
+        {
+            "animation": False,
+            "grid": {"left": 0, "right": 0, "top": 0, "bottom": 0},
+            "xAxis": {"type": "value", "min": 0, "max": goal, "show": False},
+            "yAxis": {"type": "category", "data": ["Progress"], "show": False},
+            "series": [
+                {
+                    "type": "bar",
+                    "data": [min(value, goal)],
+                    "barWidth": 10,
+                    "showBackground": True,
+                    "backgroundStyle": {"color": "rgba(128, 128, 128, 0.25)"},
+                    "itemStyle": {"color": color, "borderRadius": 5},
+                    "silent": True,
+                }
+            ],
+        },
+        width=width,
+        height=28,
+        alt=alt,
+    )
+
+
 
 st.set_page_config(
     page_title="NutriTrack Ai", 
@@ -31,6 +81,24 @@ st.caption("Intelligent Nutrition Tracking and Analysis")
 
 #------------
 st.divider()
+
+lifetime_calories = get_lifetime_calories()
+lifetime_color, lifetime_stage = lifetime_meter_state(lifetime_calories)
+with st.container(width="content"):
+    st.metric("Lifetime Calories Consumed", f"{lifetime_calories:,} kcal")
+    render_progress_meter(
+        lifetime_calories,
+        LIFETIME_CALORIE_GOAL,
+        lifetime_color,
+        alt=(
+            f"Lifetime calorie progress: {lifetime_calories:,} of "
+            f"{LIFETIME_CALORIE_GOAL:,} kcal"
+        ),
+        width=320,
+    )
+    st.caption(
+        f"{lifetime_calories:,} / {LIFETIME_CALORIE_GOAL:,} kcal · {lifetime_stage}"
+    )
 
 #meal entry form
 st.header("Log A Meal")
@@ -88,7 +156,18 @@ if submitted:
     else:
         st.error("Please enter a meal name")
         
-meals = get_meals()
+selected_date = st.date_input(
+    "Select a date to view meals logged on that day",
+    value=date.today(),
+    max_value=date.today()
+)
+
+meals = get_meals_by_date(
+    selected_date.isoformat()
+)
+
+
+
 
 #------------
 st.divider()
@@ -103,6 +182,8 @@ calorie_goal = 3000
 calories_consumed = sum(
     meal["calories"] for meal in meals
 )
+calories_remaining = max(calorie_goal - calories_consumed, 0)
+calorie_completion = calories_consumed / calorie_goal * 100
 protein_goal = 220
 protein_consumed = sum(
     meal["protein"] for meal in meals
@@ -116,39 +197,121 @@ fat_consumed = sum(
     meal["fat"] for meal in meals
 )
 
+st.subheader("Daily calorie tracker")
 
-#metrics for calories and protein (prog bar)
-st.metric("Calories Consumed", calories_consumed)
-st.progress(min(calories_consumed / calorie_goal, 1.0))  # Ensure progress does not exceed 100%
-
-
-#under the progress bar, display the daily calorie goal
-st.write(f"Daily Calorie Goal: {calorie_goal - calories_consumed} kcal")
-st.write(f"Goal completion: {calories_consumed / calorie_goal:.1%}")
+st.echarts_chart(
+    {
+        "series": [
+            {
+                "type": "gauge",
+                "startAngle": 90,
+                "endAngle": -270,
+                "min": 0,
+                "max": 100,
+                "radius": "90%",
+                "pointer": {"show": False},
+                "axisLine": {
+                    "lineStyle": {
+                        "width": 12,
+                        "color": [[1, "rgba(128, 128, 128, 0.2)"]],
+                    }
+                },
+                "progress": {
+                    "show": True,
+                    "width": 12,
+                    "roundCap": calorie_completion > 0,
+                    "itemStyle": {"color": "#22C55E"},
+                },
+                "axisTick": {"show": False},
+                "splitLine": {"show": False},
+                "axisLabel": {"show": False},
+                "detail": {"show": False},
+                "title": {"show": False},
+                "data": [{"value": min(calorie_completion, 100)}],
+            },
+            {
+                "type": "gauge",
+                "min": 0,
+                "max": calorie_goal,
+                "radius": "70%",
+                "axisLine": {"show": False},
+                "pointer": {"show": False},
+                "progress": {"show": False},
+                "axisTick": {"show": False},
+                "splitLine": {"show": False},
+                "axisLabel": {"show": False},
+                "detail": {
+                    "valueAnimation": False,
+                    "formatter": f"{calories_remaining:,} kcal",
+                    "fontSize": 22,
+                    "offsetCenter": [0, "-20%"],
+                },
+                "title": {
+                    "show": True,
+                    "fontSize": 12,
+                    "offsetCenter": [0, "5%"],
+                },
+                "data": [
+                    {
+                        "value": calories_remaining,
+                        "name": f"of {calorie_goal:,} kcal",
+                    }
+                ],
+            },
+            {
+                "type": "gauge",
+                "min": 0,
+                "max": max(round(calorie_completion), 100),
+                "radius": "70%",
+                "axisLine": {"show": False},
+                "pointer": {"show": False},
+                "progress": {"show": False},
+                "axisTick": {"show": False},
+                "splitLine": {"show": False},
+                "axisLabel": {"show": False},
+                "title": {"show": False},
+                "detail": {
+                    "valueAnimation": False,
+                    "formatter": f"{round(calorie_completion)}% complete",
+                    "fontSize": 14,
+                    "offsetCenter": [0, "35%"],
+                },
+                "data": [{"value": round(calorie_completion)}],
+            },
+        ]
+    },
+    height=300,
+    alt=(
+        f"{calories_remaining:,} calories remaining of a {calorie_goal:,} calorie "
+        f"daily goal; {calorie_completion:.0f}% complete"
+    ),
+)
+st.metric("Calories Consumed", f"{calories_consumed:,} kcal")
 
 st.divider()
 
 st.header("Macronutrient Intake")
 
-#metrics for protein consumed and progress bar
-st.metric("Protein Consumed", protein_consumed)
-st.progress(min(protein_consumed / protein_goal, 1.0))  
-
-#under the progress bar, display the daily protein goal
-st.write(f"Daily Protein Goal: {protein_goal - protein_consumed} g")
-st.write(f"Goal completion: {protein_consumed / protein_goal:.1%}")
-
-#metrics for C+F and progress bar
-st.metric("Carbohydrates Consumed", carbohydrates_consumed)
-st.progress(min(carbohydrates_consumed / carbohydrate_goal, 1.0))
-st.write(f"Daily Carbohydrate Goal: {carbohydrate_goal - carbohydrates_consumed} g")
-st.write(f"Goal completion: {carbohydrates_consumed / carbohydrate_goal:.1%}")
-
-
-st.metric("Fats Consumed", fat_consumed)
-st.progress(min(fat_consumed / fat_goal, 1.0))
-st.write(f"Daily Fat Goal: {fat_goal - fat_consumed } g")
-st.write(f"Goal completion: {fat_consumed / fat_goal:.1%}")
+for label, consumed, goal, label_color in (
+    ("Protein", protein_consumed, protein_goal, "#3B82F6"),
+    ("Carbohydrates", carbohydrates_consumed, carbohydrate_goal, "#22C55E"),
+    ("Fats", fat_consumed, fat_goal, "#FACC15"),
+):
+    macro_col, completion_col = st.columns([4, 1], vertical_alignment="center")
+    completion = consumed / goal
+    with macro_col:
+        st.metric(f"{label} Consumed", f"{consumed:,} g")
+        render_progress_meter(
+            consumed,
+            goal,
+            label_color,
+            alt=f"{label}: {consumed:,} of {goal:,} grams consumed",
+        )
+        st.caption(
+            f"Daily {label.lower()} goal remaining: {max(goal - consumed, 0):,} g"
+        )
+    with completion_col:
+        st.metric(f"{label} completion", f"{completion:.0%}")
 
 #------------
 st.divider()
@@ -157,89 +320,123 @@ st.divider()
 st.header("Meal History")
 
 if meals:
-    st.dataframe(meals)
+    st.dataframe(
+        meals,
+        hide_index=True,
+        alt=f"Meals logged on {selected_date.strftime('%B %d, %Y')}",
+    )
 
 else:
     st.info("No meals logged yet.")
 
-st.subheader("Manage Meals")
+with st.container(border=True):
+    st.subheader("Manage meals", icon=":material/manage_search:")
+    st.caption("Choose a meal date, then select a meal by its ID.")
 
-if meals:
-    meal_options = {
-        meal["id"]: f"ID {meal['id']} - {meal['name']} - {meal['calories']} kcal"
-        for meal in meals
-    }
-
-    selected_meal_id = st.selectbox(
-        "Select a meal",
-        options=list(meal_options.keys()),
-        format_func=lambda meal_id: meal_options[meal_id],
-        key="selected_meal_id"
-    )
-
-    if st.button("Delete Selected Meal", key="delete_selected_meal"):
-        selected_meal = get_meal(selected_meal_id)
-        if selected_meal:
-            confirm_meal_deletion(selected_meal_id, selected_meal["name"])
-
-    meal_to_edit = get_meal(selected_meal_id)
-
-    if meal_to_edit:
-        st.subheader("Edit Selected Meal")
-
-        with st.form(f"edit_meal_form_{selected_meal_id}"):
-            edited_name = st.text_input(
-                "Meal Name",
-                value=meal_to_edit["name"],
-                key=f"edited_meal_name_{selected_meal_id}"
-            )
-            edited_calories = st.number_input(
-                "Calories",
-                min_value=0,
-                step=1,
-                value=meal_to_edit["calories"],
-                key=f"edited_meal_calories_{selected_meal_id}"
-            )
-            edited_protein = st.number_input(
-                "Protein (g)",
-                min_value=0,
-                step=1,
-                value=meal_to_edit["protein"],
-                key=f"edited_meal_protein_{selected_meal_id}"
-            )
-            edited_carbs = st.number_input(
-                "Carbohydrates (g)",
-                min_value=0,
-                step=1,
-                value=meal_to_edit["carbs"],
-                key=f"edited_meal_carbs_{selected_meal_id}"
-            )
-            edited_fat = st.number_input(
-                "Fat (g)",
-                min_value=0,
-                step=1,
-                value=meal_to_edit["fat"],
-                key=f"edited_meal_fat_{selected_meal_id}"
-            )
-            save_changes = st.form_submit_button(
-                "Save Changes",
-                key=f"save_edited_meal_{selected_meal_id}"
+    meal_dates = get_meal_dates()
+    if meal_dates:
+        date_col, meal_col = st.columns([1, 2], vertical_alignment="bottom")
+        with date_col:
+            management_date = st.selectbox(
+                "Meal date",
+                options=meal_dates,
+                index=(
+                    meal_dates.index(selected_date.isoformat())
+                    if selected_date.isoformat() in meal_dates
+                    else 0
+                ),
+                format_func=lambda meal_date: date.fromisoformat(
+                    meal_date
+                ).strftime("%B %d, %Y"),
+                key="management_meal_date",
             )
 
-        if save_changes:
-            if edited_name.strip():
-                edit_meal(
+        management_meals = get_meals_by_date(management_date)
+        meal_options = {meal["id"]: meal for meal in management_meals}
+
+        with meal_col:
+            selected_meal_id = st.selectbox(
+                "Select a meal by ID",
+                options=list(meal_options),
+                format_func=lambda meal_id: (
+                    f"ID {meal_id} · {meal_options[meal_id]['name']} · "
+                    f"{meal_options[meal_id]['calories']:,} kcal"
+                ),
+                key=f"management_meal_id_{management_date}",
+            )
+
+        action_col, _ = st.columns([1, 2])
+        with action_col:
+            if st.button(
+                "Delete selected meal",
+                icon=":material/delete:",
+                key="delete_selected_meal",
+            ):
+                confirm_meal_deletion(
                     selected_meal_id,
-                    edited_name.strip(),
-                    edited_calories,
-                    edited_protein,
-                    edited_carbs,
-                    edited_fat
+                    meal_options[selected_meal_id]["name"],
                 )
-                st.success("Meal successfully updated!")
-                st.rerun()
-            else:
-                st.error("Please enter a meal name")
+
+        meal_to_edit = get_meal(selected_meal_id)
+        if meal_to_edit:
+            with st.expander("Edit selected meal", icon=":material/edit:"):
+                with st.form(f"edit_meal_form_{selected_meal_id}"):
+                    edited_name = st.text_input(
+                        "Meal name",
+                        value=meal_to_edit["name"],
+                        key=f"edited_meal_name_{selected_meal_id}",
+                    )
+                    edited_calories = st.number_input(
+                        "Calories",
+                        min_value=0,
+                        step=1,
+                        value=meal_to_edit["calories"],
+                        key=f"edited_meal_calories_{selected_meal_id}",
+                    )
+                    edited_protein = st.number_input(
+                        "Protein (g)",
+                        min_value=0,
+                        step=1,
+                        value=meal_to_edit["protein"],
+                        key=f"edited_meal_protein_{selected_meal_id}",
+                    )
+                    edited_carbs = st.number_input(
+                        "Carbohydrates (g)",
+                        min_value=0,
+                        step=1,
+                        value=meal_to_edit["carbs"],
+                        key=f"edited_meal_carbs_{selected_meal_id}",
+                    )
+                    edited_fat = st.number_input(
+                        "Fat (g)",
+                        min_value=0,
+                        step=1,
+                        value=meal_to_edit["fat"],
+                        key=f"edited_meal_fat_{selected_meal_id}",
+                    )
+                    save_changes = st.form_submit_button(
+                        "Save changes",
+                        key=f"save_edited_meal_{selected_meal_id}",
+                    )
+
+                if save_changes:
+                    if edited_name.strip():
+                        edit_meal(
+                            selected_meal_id,
+                            edited_name.strip(),
+                            edited_calories,
+                            edited_protein,
+                            edited_carbs,
+                            edited_fat,
+                        )
+                        st.success("Meal successfully updated!")
+                        st.rerun()
+                    else:
+                        st.error("Please enter a meal name")
+        else:
+            st.warning("The selected meal is no longer available. Refresh and try again.")
+    else:
+        st.caption("No meals to manage yet.")
 
 
 

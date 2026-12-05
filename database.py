@@ -55,6 +55,18 @@ def get_meals():
     
     return meals
 
+#Get the calories from all meals, independent of the selected dashboard date
+def get_lifetime_calories():
+    connection = sqlite3.connect(DB_NAME)
+    cursor = connection.cursor()
+
+    cursor.execute("SELECT COALESCE(SUM(calories), 0) FROM meals")
+    calories = cursor.fetchone()[0]
+
+    connection.close()
+
+    return calories
+
 #Get a single meal from the database by its unique ID
 def get_meal(meal_id):
     connection = sqlite3.connect(DB_NAME)
@@ -98,8 +110,40 @@ def edit_meal(meal_id, name, calories, protein, carbs, fat):
     connection.commit()
     connection.close()
     
+#Date-filtered fatabse function to retrieve meals within a specific date range
+def get_meals_by_date(selected_date):
+    connection = sqlite3.connect(DB_NAME)
+    connection.row_factory = sqlite3.Row
 
+    cursor = connection.cursor()
 
+    cursor.execute("""
+        SELECT * FROM meals
+        WHERE DATE(created_at, 'localtime') = ?
+        ORDER BY id DESC
+    """, (selected_date,)
+    )
+
+    meals = cursor.fetchall()
+
+    connection.close()
+
+    return [dict(meal) for meal in meals]
+
+def get_meal_dates():
+    connection = sqlite3.connect(DB_NAME)
+    cursor = connection.cursor()
+
+    cursor.execute("""
+        SELECT DISTINCT DATE(created_at, 'localtime')
+        FROM meals
+        ORDER BY 1 DESC
+    """)
+    meal_dates = [row[0] for row in cursor.fetchall()]
+
+    connection.close()
+
+    return meal_dates
 
 
 
