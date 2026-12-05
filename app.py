@@ -16,13 +16,13 @@ LIFETIME_CALORIE_GOAL = 1_000_000
 
 
 def lifetime_meter_state(calories):
+    if calories >= LIFETIME_CALORIE_GOAL:
+        return "#22C55E", "Achieved"
     if calories <= 350_000:
         return "#EF4444", "Early stage (red)"
     if calories <= 700_000:
         return "#FACC15", "Midway (yellow)"
-    if calories <= LIFETIME_CALORIE_GOAL:
-        return "#22C55E", "Final stretch (green)"
-    return "#22C55E", "Goal reached (green)"
+    return "#22C55E", "Final stretch (green)"
 
 
 def render_progress_meter(value, goal, color, alt, width="stretch"):
@@ -79,6 +79,10 @@ init_db()  # Initialize the database and create the meals table if it doesn't ex
 st.title("NutriTrack Ai")
 st.caption("Intelligent Nutrition Tracking and Analysis")
 
+success_message = st.session_state.pop("success_message", None)
+if success_message:
+    st.success(success_message)
+
 #------------
 st.divider()
 
@@ -99,9 +103,18 @@ with st.container(width="content"):
     st.caption(
         f"{lifetime_calories:,} / {LIFETIME_CALORIE_GOAL:,} kcal · {lifetime_stage}"
     )
+    if lifetime_calories >= LIFETIME_CALORIE_GOAL:
+        st.success("Achievement unlocked: 1,000,000 lifetime calories!")
 
 #meal entry form
 st.header("Log A Meal")
+
+selected_date = st.date_input(
+    "Meal and dashboard date",
+    value=date.today(),
+    max_value=date.today(),
+    help="New meals will be saved to this date.",
+)
 
 with st.form("meal__entry"):
     meal_name = st.text_input("Meal Name")
@@ -135,9 +148,10 @@ with st.form("meal__entry"):
 
 #Process the form submission
 if submitted:
-    if meal_name.strip():
+    normalized_name = meal_name.strip()
+    if normalized_name:
         meal = {
-            "name": meal_name,
+            "name": normalized_name,
             "calories": calories,
             "protein": protein,
             "carbs": carbs,
@@ -150,17 +164,14 @@ if submitted:
             meal["calories"],
             meal["protein"],
             meal["carbs"],
-            meal["fat"]
+            meal["fat"],
+            selected_date.isoformat(),
         )
-        st.success("Meal successfully added!")
+        st.session_state["success_message"] = "Meal successfully added!"
+        st.session_state["management_meal_date"] = selected_date.isoformat()
+        st.rerun()
     else:
         st.error("Please enter a meal name")
-        
-selected_date = st.date_input(
-    "Select a date to view meals logged on that day",
-    value=date.today(),
-    max_value=date.today()
-)
 
 meals = get_meals_by_date(
     selected_date.isoformat()
@@ -420,16 +431,19 @@ with st.container(border=True):
                     )
 
                 if save_changes:
-                    if edited_name.strip():
+                    normalized_name = edited_name.strip()
+                    if normalized_name:
                         edit_meal(
                             selected_meal_id,
-                            edited_name.strip(),
+                            normalized_name,
                             edited_calories,
                             edited_protein,
                             edited_carbs,
                             edited_fat,
                         )
-                        st.success("Meal successfully updated!")
+                        st.session_state["success_message"] = (
+                            "Meal successfully updated!"
+                        )
                         st.rerun()
                     else:
                         st.error("Please enter a meal name")

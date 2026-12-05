@@ -24,15 +24,22 @@ def init_db():
     connection.close()
 
 #Create a table for storing user information
-def add_meal(name, calories, protein, carbs, fat):
+def add_meal(name, calories, protein, carbs, fat, meal_date=None):
     connection = sqlite3.connect(DB_NAME)
     cursor = connection.cursor()
 
-    cursor.execute("""
-        INSERT INTO meals (
-        name, calories, protein, carbs, fat)
-        VALUES (?, ?, ?, ?, ?)
-    """, (name, calories, protein, carbs, fat))
+    if meal_date is None:
+        cursor.execute("""
+            INSERT INTO meals (
+            name, calories, protein, carbs, fat)
+            VALUES (?, ?, ?, ?, ?)
+        """, (name, calories, protein, carbs, fat))
+    else:
+        cursor.execute("""
+            INSERT INTO meals (
+            name, calories, protein, carbs, fat, created_at)
+            VALUES (?, ?, ?, ?, ?, datetime(? || ' 12:00:00', 'utc'))
+        """, (name, calories, protein, carbs, fat, meal_date))
 
     connection.commit()
     connection.close()
