@@ -10,7 +10,7 @@ from database import (
 )
 from datetime import date
 from database import get_meals_by_date
-
+from analytics import get_nutrition_history
 
 LIFETIME_CALORIE_GOAL = 1_000_000
 
