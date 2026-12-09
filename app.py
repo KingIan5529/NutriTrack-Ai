@@ -8,9 +8,9 @@ from database import (
     edit_meal,
     get_meal_dates,
 )
-from datetime import date
+from datetime import date, timedelta
 from database import get_meals_by_date
-from analytics import get_nutrition_history
+from analytics import get_nutrition_summary
 
 LIFETIME_CALORIE_GOAL = 1_000_000
 
@@ -323,6 +323,91 @@ for label, consumed, goal, label_color in (
         )
     with completion_col:
         st.metric(f"{label} completion", f"{completion:.0%}")
+
+st.divider()
+
+st.header("Analytics")
+
+today = date.today()
+weekly_summary = get_nutrition_summary(today - timedelta(days=6), today)
+monthly_summary = get_nutrition_summary(today - timedelta(days=29), today)
+
+weekly_calorie_col, monthly_calorie_col = st.columns(2)
+with weekly_calorie_col:
+    st.metric("7-day calorie average", f"{weekly_summary['average_calories']:,.1f}")
+    st.caption("kcal/day")
+with monthly_calorie_col:
+    st.metric("30-day calorie average", f"{monthly_summary['average_calories']:,.1f}")
+    st.caption("kcal/day")
+
+weekly_accuracy_col, monthly_accuracy_col = st.columns(2)
+with weekly_accuracy_col:
+    if weekly_summary["days_logged"] == 0:
+        st.metric("Weekly goal accuracy", "N/A")
+    else:
+        st.metric(
+            "Weekly goal accuracy",
+            f"{weekly_summary['calorie_accuracy']:.1f}%",
+        )
+with monthly_accuracy_col:
+    if monthly_summary["days_logged"] == 0:
+        st.metric("Monthly goal accuracy", "N/A")
+    else:
+        st.metric(
+            "Monthly goal accuracy",
+            f"{monthly_summary['calorie_accuracy']:.1f}%",
+        )
+
+st.divider()
+
+st.subheader("Logging consistency")
+for label, summary in (
+    ("Last 7 days", weekly_summary),
+    ("Last 30 days", monthly_summary),
+):
+    label_col, summary_col = st.columns([1, 1], vertical_alignment="center")
+    with label_col:
+        st.markdown(f"**{label}**")
+    with summary_col:
+        st.markdown(
+            f"{summary['days_logged']} / {summary['total_days']} days · "
+            f"{summary['logging_consistency']:.0f}%"
+        )
+    render_progress_meter(
+        summary["logging_consistency"],
+        100,
+        "#22C55E",
+        alt=(
+            f"{label}: {summary['days_logged']} of {summary['total_days']} "
+            f"days logged, {summary['logging_consistency']:.0f}%"
+        ),
+    )
+
+st.divider()
+
+st.subheader("Average daily macronutrients")
+st.caption("Daily averages over the last 30 days compared with your daily goals.")
+for label, average, goal, label_color in (
+    ("Protein", monthly_summary["average_protein"], protein_goal, "#3B82F6"),
+    (
+        "Carbohydrates",
+        monthly_summary["average_carbs"],
+        carbohydrate_goal,
+        "#22C55E",
+    ),
+    ("Fat", monthly_summary["average_fat"], fat_goal, "#FACC15"),
+):
+    label_col, intake_col = st.columns([1, 1], vertical_alignment="center")
+    with label_col:
+        st.markdown(f"**{label}**")
+    with intake_col:
+        st.markdown(f"{average:,.1f} g/day / {goal:,} g/day")
+    render_progress_meter(
+        average,
+        goal,
+        label_color,
+        alt=f"Average daily {label.lower()}: {average:,.1f} of {goal:,} grams",
+    )
 
 #------------
 st.divider()

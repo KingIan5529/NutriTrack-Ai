@@ -25,6 +25,7 @@ def get_nutrition_summary(start_date, end_date, calorie_goal=3000):
     )
 
     days_logged = len(history)
+    total_days = (end_day - start_day).days + 1
 
     total_calories = sum(day["total_calories"] for day in history)
     total_protein = sum(day["total_protein"] for day in history)
@@ -36,7 +37,6 @@ def get_nutrition_summary(start_date, end_date, calorie_goal=3000):
     average_carbs = total_carbs / days_logged if days_logged else 0.0
     average_fat = total_fat / days_logged if days_logged else 0.0
 
-    total_days = (end_day - start_day).days + 1
     days_missing = total_days - days_logged
     logging_consistency = (days_logged / total_days) * 100 if total_days else 0.0
     daily_accuracies = [
@@ -74,6 +74,4 @@ def get_nutrition_summary(start_date, end_date, calorie_goal=3000):
 
 
 get_nutrition_history = get_nutrition_summary
-
-
 
