@@ -26,10 +26,10 @@ def get_nutrition_summary(df, start_date, end_date, calorie_goal=3000):
     total_carbs = int(df["total_carbs"].sum()) if days_logged else 0
     total_fat = int(df["total_fat"].sum()) if days_logged else 0
 
-    average_calories = total_calories / days_logged if days_logged else 0.0
-    average_protein = total_protein / days_logged if days_logged else 0.0
-    average_carbs = total_carbs / days_logged if days_logged else 0.0
-    average_fat = total_fat / days_logged if days_logged else 0.0
+    average_calories = total_calories / days_logged if days_logged else None
+    average_protein = total_protein / days_logged if days_logged else None
+    average_carbs = total_carbs / days_logged if days_logged else None
+    average_fat = total_fat / days_logged if days_logged else None
 
     days_missing = total_days - days_logged
     logging_consistency = (days_logged / total_days) * 100 if total_days else 0.0
@@ -51,10 +51,26 @@ def get_nutrition_summary(df, start_date, end_date, calorie_goal=3000):
         "total_protein": total_protein,
         "total_carbs": total_carbs,
         "total_fat": total_fat,
-        "average_calories": round(average_calories, 2),
-        "average_protein": round(average_protein, 2),
-        "average_carbs": round(average_carbs, 2),
-        "average_fat": round(average_fat, 2),
+        "average_calories": (
+            round(average_calories, 2)
+            if average_calories is not None
+            else None
+        ),
+        "average_protein": (
+            round(average_protein, 2)
+            if average_protein is not None
+            else None
+        ),
+        "average_carbs": (
+            round(average_carbs, 2)
+            if average_carbs is not None
+            else None
+        ),
+        "average_fat": (
+            round(average_fat, 2)
+            if average_fat is not None
+            else None
+        ),
         "total_days": total_days,
         "days_missing": days_missing,
         "logging_consistency": round(logging_consistency, 2),

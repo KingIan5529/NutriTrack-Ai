@@ -413,12 +413,16 @@ if not chart_df.empty:
         y=selected_goal,
         line_dash="dash",
         line_color="white",
-        annotation_text="Daily Goal",
+        annotation_text=f"{selected_goal:,} {selected_unit}",
     )
     fig.update_traces(
         hovertemplate=f"%{{y:,.0f}} {selected_unit}<extra></extra>"
     )
-    fig.update_layout(hovermode="closest", hoveranywhere=True)
+    fig.update_layout(
+        hovermode="closest",
+        hoveranywhere=True
+    )
+    
     fig.update_yaxes(
         side="left",
         showspikes=True,
@@ -447,11 +451,23 @@ weekly_summary = get_nutrition_summary(weekly_df, weekly_start, today)
 monthly_summary = get_nutrition_summary(monthly_df, monthly_start, today)
 
 weekly_calorie_col, monthly_calorie_col = st.columns(2)
+weekly_average_display =(
+    f"{weekly_summary['average_calories']:,.0f}"
+    if weekly_summary["days_logged"] > 0
+    else "N/A"
+)
 with weekly_calorie_col:
-    st.metric("7-day calorie average", f"{weekly_summary['average_calories']:,.1f}")
+    st.metric(
+        "7-day calorie average",
+        weekly_average_display,
+    )
     st.caption("kcal/day")
 with monthly_calorie_col:
-    st.metric("30-day calorie average", f"{monthly_summary['average_calories']:,.1f}")
+    monthly_average = monthly_summary["average_calories"]
+    st.metric(
+        "30-day calorie average",
+        f"{monthly_average:,.1f}" if monthly_average is not None else "N/A",
+    )
     st.caption("kcal/day")
 
 weekly_accuracy_col, monthly_accuracy_col = st.columns(2)
@@ -520,13 +536,16 @@ for label, average, goal, label_color in (
     with label_col:
         st.markdown(f"**{label}**")
     with intake_col:
-        st.markdown(f"{average:,.1f} g/day / {goal:,} g/day")
-    render_progress_meter(
-        average,
-        goal,
-        label_color,
-        alt=f"Average daily {label.lower()}: {average:,.1f} of {goal:,} grams",
-    )
+        if average is None:
+            st.markdown(f"N/A (no meals logged) / {goal:,} g/day")
+        else:
+            st.markdown(f"{average:,.1f} g/day / {goal:,} g/day")
+            render_progress_meter(
+                average,
+                goal,
+                label_color,
+                alt=f"Average daily {label.lower()}: {average:,.1f} of {goal:,} grams",
+            )
 
 #------------
 st.divider()
