@@ -1,4 +1,3 @@
-from database import get_daily_nutrition_history
 from datetime import date, datetime
 
 
@@ -10,7 +9,7 @@ def _as_date(value):
     return date.fromisoformat(value)
 
 
-def get_nutrition_summary(start_date, end_date, calorie_goal=3000):
+def get_nutrition_summary(df, start_date, end_date, calorie_goal=3000):
     if calorie_goal <= 0:
         raise ValueError("Calorie goal must be greater than zero.")
 
@@ -19,18 +18,13 @@ def get_nutrition_summary(start_date, end_date, calorie_goal=3000):
     if start_day > end_day:
         raise ValueError("Start date cannot be after end date.")
 
-    history = get_daily_nutrition_history(
-        start_day.isoformat(),
-        end_day.isoformat(),
-    )
-
-    days_logged = len(history)
+    days_logged = len(df)
     total_days = (end_day - start_day).days + 1
 
-    total_calories = sum(day["total_calories"] for day in history)
-    total_protein = sum(day["total_protein"] for day in history)
-    total_carbs = sum(day["total_carbs"] for day in history)
-    total_fat = sum(day["total_fat"] for day in history)
+    total_calories = int(df["total_calories"].sum()) if days_logged else 0
+    total_protein = int(df["total_protein"].sum()) if days_logged else 0
+    total_carbs = int(df["total_carbs"].sum()) if days_logged else 0
+    total_fat = int(df["total_fat"].sum()) if days_logged else 0
 
     average_calories = total_calories / days_logged if days_logged else 0.0
     average_protein = total_protein / days_logged if days_logged else 0.0
@@ -39,25 +33,20 @@ def get_nutrition_summary(start_date, end_date, calorie_goal=3000):
 
     days_missing = total_days - days_logged
     logging_consistency = (days_logged / total_days) * 100 if total_days else 0.0
-    daily_accuracies = [
-        max(
-            0,
+    if days_logged:
+        daily_accuracies = (
             100
-            - (
-                abs(day["total_calories"] - calorie_goal)
-                / calorie_goal
-            )
-            * 100,
-        )
-        for day in history
-    ]
-    calorie_accuracy = (
-        sum(daily_accuracies) / days_logged if days_logged else 0.0
-    )
+            - (df["total_calories"] - calorie_goal).abs()
+            / calorie_goal
+            * 100
+        ).clip(lower=0)
+        calorie_accuracy = float(daily_accuracies.mean())
+    else:
+        calorie_accuracy = 0.0
 
     return {
         "days_logged": days_logged,
-        "total_meals": sum(day["meal_count"] for day in history),
+        "total_meals": int(df["meal_count"].sum()) if days_logged else 0,
         "total_calories": total_calories,
         "total_protein": total_protein,
         "total_carbs": total_carbs,

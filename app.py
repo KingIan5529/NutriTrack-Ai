@@ -1,4 +1,6 @@
 import streamlit as st
+import pandas as pd
+import plotly.express as px
 from database import (
     init_db,
     add_meal,
@@ -11,8 +13,17 @@ from database import (
 from datetime import date, timedelta
 from database import get_meals_by_date
 from analytics import get_nutrition_summary
+from database import get_daily_nutrition_history
+
+
 
 LIFETIME_CALORIE_GOAL = 1_000_000
+NUTRIENT_COLORS = {
+    "Calories": "#22C55E",
+    "Protein": "#3B82F6",
+    "Carbohydrates": "#22C55E",
+    "Fat": "#FACC15",
+}
 
 
 def lifetime_meter_state(calories):
@@ -50,7 +61,7 @@ def render_progress_meter(value, goal, color, alt, width="stretch"):
     )
 
 
-
+# Page configuration
 st.set_page_config(
     page_title="NutriTrack Ai", 
     page_icon=":apple:", 
@@ -58,7 +69,7 @@ st.set_page_config(
     
 )
 
-
+# dialog for confirming meal deletion
 @st.dialog("Confirm meal deletion")
 def confirm_meal_deletion(meal_id, meal_name):
     st.write(f"Delete **{meal_name}** (ID {meal_id})? This action cannot be undone.")
@@ -173,8 +184,9 @@ if submitted:
     else:
         st.error("Please enter a meal name")
 
-meals = get_meals_by_date(
-    selected_date.isoformat()
+meals_df = pd.DataFrame(
+    get_meals_by_date(selected_date.isoformat()),
+    columns=["id", "name", "calories", "protein", "carbs", "fat", "created_at"],
 )
 
 
@@ -185,28 +197,21 @@ st.divider()
 
 
 
+
 #header for the main section
 st.header("Welcome to NutriTrack Ai!")
 
 #variable declarations
 calorie_goal = 3000
-calories_consumed = sum(
-    meal["calories"] for meal in meals
-)
+calories_consumed = int(meals_df["calories"].sum())
 calories_remaining = max(calorie_goal - calories_consumed, 0)
 calorie_completion = calories_consumed / calorie_goal * 100
 protein_goal = 220
-protein_consumed = sum(
-    meal["protein"] for meal in meals
-)
+protein_consumed = int(meals_df["protein"].sum())
 carbohydrate_goal = 328
-carbohydrates_consumed = sum(
-    meal["carbs"] for meal in meals
-)
+carbohydrates_consumed = int(meals_df["carbs"].sum())
 fat_goal = 90
-fat_consumed = sum(
-    meal["fat"] for meal in meals
-)
+fat_consumed = int(meals_df["fat"].sum())
 
 st.subheader("Daily calorie tracker")
 
@@ -231,7 +236,7 @@ st.echarts_chart(
                     "show": True,
                     "width": 12,
                     "roundCap": calorie_completion > 0,
-                    "itemStyle": {"color": "#22C55E"},
+                    "itemStyle": {"color": NUTRIENT_COLORS["Calories"]},
                 },
                 "axisTick": {"show": False},
                 "splitLine": {"show": False},
@@ -304,9 +309,14 @@ st.divider()
 st.header("Macronutrient Intake")
 
 for label, consumed, goal, label_color in (
-    ("Protein", protein_consumed, protein_goal, "#3B82F6"),
-    ("Carbohydrates", carbohydrates_consumed, carbohydrate_goal, "#22C55E"),
-    ("Fats", fat_consumed, fat_goal, "#FACC15"),
+    ("Protein", protein_consumed, protein_goal, NUTRIENT_COLORS["Protein"]),
+    (
+        "Carbohydrates",
+        carbohydrates_consumed,
+        carbohydrate_goal,
+        NUTRIENT_COLORS["Carbohydrates"],
+    ),
+    ("Fats", fat_consumed, fat_goal, NUTRIENT_COLORS["Fat"]),
 ):
     macro_col, completion_col = st.columns([4, 1], vertical_alignment="center")
     completion = consumed / goal
@@ -328,9 +338,113 @@ st.divider()
 
 st.header("Analytics")
 
+# Period selection for analytics
+period = st.segmented_control(
+    "History Period",
+    options=[7, 14, 30, 90],
+    format_func=lambda days: f"Last {days} days",
+    default=7,
+    required=True,
+)
+
+# Plotly Charting
 today = date.today()
-weekly_summary = get_nutrition_summary(today - timedelta(days=6), today)
-monthly_summary = get_nutrition_summary(today - timedelta(days=29), today)
+weekly_start = today - timedelta(days=6)
+monthly_start = today - timedelta(days=29)
+chart_start = today - timedelta(days=period - 1)
+history_start = today - timedelta(days=max(period, 30) - 1)
+
+history = get_daily_nutrition_history(
+    history_start.isoformat(),
+    today.isoformat(),
+)
+df = pd.DataFrame(history)
+
+if df.empty:
+    chart_df = df
+    weekly_df = df
+    monthly_df = df
+else:
+    chart_df = df[df["meal_date"] >= chart_start.isoformat()]
+    weekly_df = df[df["meal_date"] >= weekly_start.isoformat()]
+    monthly_df = df[df["meal_date"] >= monthly_start.isoformat()]
+
+selected_metric = st.segmented_control(
+    "Nutritional Metric",
+    options=["Calories", "Protein", "Carbohydrates", "Fat"],
+    default="Calories",
+    required=True,
+)
+metric_config = {
+    "Calories": ("total_calories", "kcal", calorie_goal),
+    "Protein": ("total_protein", "g", protein_goal),
+    "Carbohydrates": ("total_carbs", "g", carbohydrate_goal),
+    "Fat": ("total_fat", "g", fat_goal),
+}
+selected_column, selected_unit, selected_goal = metric_config[selected_metric]
+selected_color = NUTRIENT_COLORS[selected_metric]
+
+if not chart_df.empty:
+    chart_df = chart_df.copy()
+    chart_df["meal_date"] = pd.to_datetime(chart_df["meal_date"], format="%Y-%m-%d")
+
+    fig = px.bar(
+        chart_df,
+        x="meal_date",
+        y=selected_column,
+        title=f"Daily {selected_metric.lower()} over the last {period} days",
+        labels={
+            "meal_date": "Date",
+            selected_column: f"{selected_metric} ({selected_unit})",
+        }
+    )
+    fig.update_traces(
+        width=86_400_000 * 0.8,
+        marker_color=selected_color,
+    )
+    fig.update_xaxes(
+        type="date",
+        range=[
+            (pd.Timestamp(chart_start) - pd.Timedelta(hours=12)).isoformat(),
+            (pd.Timestamp(today) + pd.Timedelta(hours=12)).isoformat(),
+        ],
+    )
+    fig.add_hline(
+        y=selected_goal,
+        line_dash="dash",
+        line_color="white",
+        annotation_text="Daily Goal",
+    )
+    fig.update_traces(
+        hovertemplate=f"%{{y:,.0f}} {selected_unit}<extra></extra>"
+    )
+    fig.update_layout(hovermode="closest", hoveranywhere=True)
+    fig.update_yaxes(
+        side="left",
+        showspikes=True,
+        spikemode="across",
+        spikesnap="cursor",
+        spikedash="dot",
+        spikecolor="gray",
+        spikethickness=1,
+    )
+    st.plotly_chart(
+        fig,
+        width="stretch",
+        alt=f"Daily {selected_metric.lower()} logged over the last {period} days",
+    )
+
+else:
+    st.info(f"No meals logged in the last {period} days.")
+
+with st.expander("Preview chart data"):
+    st.dataframe(
+        chart_df,
+        alt=f"Daily nutrition totals used by the {period}-day chart",
+    )
+
+weekly_summary = get_nutrition_summary(weekly_df, weekly_start, today)
+monthly_summary = get_nutrition_summary(monthly_df, monthly_start, today)
 
 weekly_calorie_col, monthly_calorie_col = st.columns(2)
 with weekly_calorie_col:
@@ -388,14 +502,19 @@ st.divider()
 st.subheader("Average daily macronutrients")
 st.caption("Daily averages over the last 30 days compared with your daily goals.")
 for label, average, goal, label_color in (
-    ("Protein", monthly_summary["average_protein"], protein_goal, "#3B82F6"),
+    (
+        "Protein",
+        monthly_summary["average_protein"],
+        protein_goal,
+        NUTRIENT_COLORS["Protein"],
+    ),
     (
         "Carbohydrates",
         monthly_summary["average_carbs"],
         carbohydrate_goal,
-        "#22C55E",
+        NUTRIENT_COLORS["Carbohydrates"],
     ),
-    ("Fat", monthly_summary["average_fat"], fat_goal, "#FACC15"),
+    ("Fat", monthly_summary["average_fat"], fat_goal, NUTRIENT_COLORS["Fat"]),
 ):
     label_col, intake_col = st.columns([1, 1], vertical_alignment="center")
     with label_col:
@@ -415,9 +534,9 @@ st.divider()
 
 st.header("Meal History")
 
-if meals:
+if not meals_df.empty:
     st.dataframe(
-        meals,
+        meals_df,
         hide_index=True,
         alt=f"Meals logged on {selected_date.strftime('%B %d, %Y')}",
     )
