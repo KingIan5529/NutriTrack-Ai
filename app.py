@@ -452,7 +452,7 @@ monthly_summary = get_nutrition_summary(monthly_df, monthly_start, today)
 
 weekly_calorie_col, monthly_calorie_col = st.columns(2)
 weekly_average_display =(
-    f"{weekly_summary['average_calories']:,.0f}"
+    f"{weekly_summary['average_calories']:,.1f}"
     if weekly_summary["days_logged"] > 0
     else "N/A"
 )
